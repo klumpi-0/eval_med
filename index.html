@@ -231,7 +231,11 @@ async function keyFromPw(pw){
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(ENC.salt), iterations:ENC.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, true, ['decrypt']);
 }
-function loaded(items){
+// Datensätze, in denen die Testperson nichts geantwortet hat (leere Antwort), werden nicht zur Bewertung gezeigt.
+const hasAnswer = it => String(it.answer ?? '').trim() !== '';
+function loaded(all){
+  const items = all.filter(hasAnswer);
+  console.info('Nachevaluierung: ' + items.length + ' von ' + all.length + ' Datensätzen mit Antwort, ' + (all.length - items.length) + ' ohne Antwort ausgeblendet.');
   ITEMS = items; BY = {}; items.forEach(it => BY[it.id] = it);
   const last = store.get('rageval:last');
   if (last) $('rater').value = last;
@@ -270,7 +274,7 @@ function shuffled(ids, seed){
 const keyOf = r => 'rageval:v1:' + r.toLowerCase();
 function updResume(){
   const r = $('rater').value.trim(); const s = r && store.get(keyOf(r));
-  $('resume').textContent = s ? 'Fortsetzen: ' + Object.keys(s.res).length + ' von ' + ITEMS.length + ' bereits bewertet.' : '';
+  $('resume').textContent = s ? 'Fortsetzen: ' + Object.keys(s.res).filter(id => BY[id]).length + ' von ' + ITEMS.length + ' bereits bewertet.' : '';
 }
 $('rater').addEventListener('input', updResume);
 $('startForm').addEventListener('submit', e => {
@@ -537,7 +541,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Übersicht & Export ---------- */
 function summary(finished, autoSave){
-  const r = Object.values(S.res), n = r.length;
+  const r = S.order.filter(id => S.res[id]).map(id => S.res[id]), n = r.length;
   const c = k => r.filter(x => x.rating === k).length;
   $('doneTitle').textContent = finished ? 'Geschafft, danke!' : 'Übersicht';
   $('doneTxt').textContent = n + ' von ' + S.order.length + ' Datenpunkten bewertet (Kürzel: ' + S.rater + ').';
@@ -558,7 +562,7 @@ function summary(finished, autoSave){
 }
 function rows(){ return S.order.filter(id => S.res[id]).map(rowOf); }
 function fname(ext){ return 'nachevaluierung_' + S.rater.replace(/[^\w-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10) + '.' + ext; }
-const asJson = () => JSON.stringify({rater:S.rater, exportiert:new Date().toISOString(), anzahl:Object.keys(S.res).length, gesamt:S.order.length, ergebnisse:rows()}, null, 2);
+const asJson = () => JSON.stringify({rater:S.rater, exportiert:new Date().toISOString(), anzahl:S.order.filter(id => S.res[id]).length, gesamt:S.order.length, ergebnisse:rows()}, null, 2);
 function asCsv(){
   const rs = rows(); if (!rs.length) return '';
   const cell = v => { v = v == null ? '' : String(v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
