@@ -288,8 +288,8 @@ $('startForm').addEventListener('submit', e => {
 function save(){ if (!store.set(keyOf(S.rater), S)) toast('Speichern auf dem Gerät nicht möglich – bitte regelmäßig exportieren.'); }
 
 /* Ziel: Google Sheets über ein Apps-Script (siehe google-sheets/Code.gs und ANLEITUNG.md) */
-const SHEETS_URL = '';     // Web-App-URL aus Apps Script, endet auf /exec
-const SHEETS_TOKEN = '';   // derselbe Wert wie TOKEN in Code.gs
+const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbwI78puM68rdwoFZJuKsbQeDdl1N_Ro9hCqn-QSM8oOZnaEs2n1AyFkAt3SDde9DRpn/exec';     // Web-App-URL aus Apps Script, endet auf /exec
+const SHEETS_TOKEN = 'pCeexNKSxaMZCiWiCbFw';   // derselbe Wert wie TOKEN in Code.gs
 const syncOn = () => !!SHEETS_URL;
 async function transport(batch){
   const r = await fetch(SHEETS_URL, {method:'POST', body:JSON.stringify({token:SHEETS_TOKEN, events:batch})});   // text/plain: kein CORS-Preflight
