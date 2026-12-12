@@ -9,7 +9,7 @@
 <title>Nachevaluierung</title>
 <style>
 /* VOICE: ruhig, sachlich – ein Korrekturwerkzeug, kein Spiel
-   IDEA: Stapel korrigierter Prüfungsbögen; das RAG-Urteil ist der Stempel oben auf dem Bogen
+   IDEA: Stapel korrigierter Prüfungsbögen; das KI-Urteil ist der Stempel oben auf dem Bogen
    PICTURE: die Karte selbst, mit großem farbigem Urteil-Stempel
    COLOUR and TYPE: tiefes Indigo als Grund, weiße Bögen; Grün/Bernstein/Rot nur für Urteile; System-Sans
    LAYOUT: volle Bildschirmhöhe: Kopfzeile mit Fortschritt, Kartenstapel, Daumenleiste mit drei Knöpfen */
@@ -86,13 +86,14 @@ details[open] summary::after{transform:rotate(-135deg)}
 .ov.no{right:18px;color:var(--f);transform:rotate(12deg)}
 .ov.mid{left:50%;top:auto;bottom:30px;color:var(--k);transform:translateX(-50%)}
 /* Daumenleiste */
-.actions{display:flex;align-items:center;justify-content:center;gap:clamp(18px,8vw,44px);padding:14px 12px 16px}
-.act{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:var(--on);font-size:13px;font-weight:600;padding:0}
-.act i{display:grid;place-items:center;width:66px;height:66px;border-radius:50%;background:var(--card);box-shadow:0 6px 18px #0005;transition:transform .12s}
+.actions{position:relative;z-index:5;display:flex;align-items:center;justify-content:center;gap:clamp(18px,8vw,44px);padding:16px 12px 16px}
+.act{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:#fff;font-size:14px;font-weight:800;padding:0;text-shadow:0 1px 3px #0008}
+.act i{display:grid;place-items:center;width:70px;height:70px;border-radius:50%;border:3px solid #fff;color:#fff;box-shadow:0 10px 26px #000b,0 0 0 1px #0003;transition:transform .12s}
 .act:active i{transform:scale(.92)}
-.act i svg{width:30px;height:30px}
-.act.no i{color:var(--f)}.act.yes i{color:var(--r)}
-.act.mid i{width:50px;height:50px;color:var(--k)}.act.mid i svg{width:22px;height:22px}
+.act i svg{width:32px;height:32px}
+.act.no i{background:var(--f)}.act.yes i{background:var(--r)}
+.act.mid i{width:54px;height:54px;background:#fff;color:#3f3c5c;border-color:#fff}.act.mid i svg{width:24px;height:24px}
+.ask{margin:10px 0 0;font-size:15px;font-weight:600;color:var(--ink)}
 /* Bottom sheet */
 .shade{position:fixed;inset:0;background:#0007;z-index:10;display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:min(520px,100%);background:var(--card);color:var(--ink);border-radius:24px 24px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));animation:up .22s ease-out;max-height:90dvh;overflow-y:auto}
@@ -135,10 +136,11 @@ textarea.in{min-height:76px;resize:vertical}
 <section class="screen" id="start" hidden>
  <div class="panelwrap"><form class="panel" id="startForm" autocomplete="off">
   <h1>So funktioniert’s</h1>
-  <p>Du siehst jeweils eine Frage, die Antwort einer Testperson und das Urteil des KI-Systems (RAG). Entscheide, ob das Urteil des RAG stimmt.</p>
+  <p>Du siehst jeweils eine Frage, die Antwort einer Testperson und darunter die <b>Antwort der KI</b>: Die KI hat bewertet, ob die Antwort der Testperson richtig, teilweise richtig oder falsch ist.</p>
+  <p><b>Deine Aufgabe:</b> Prüfe die Antwort der KI. Ist ihre Bewertung richtig oder falsch? Wenn sie falsch ist, gibst du an, was die richtige Antwort der KI gewesen wäre.</p>
   <ul class="legend">
-   <li><i style="background:var(--r)">→</i><span><b>Nach rechts wischen:</b> Das Urteil stimmt.</span></li>
-   <li><i style="background:var(--f)">←</i><span><b>Nach links wischen:</b> Das Urteil stimmt nicht. Danach wählst du, was richtig wäre.</span></li>
+   <li><i style="background:var(--r)">→</i><span><b>Nach rechts wischen:</b> Die Antwort der KI ist richtig.</span></li>
+   <li><i style="background:var(--f)">←</i><span><b>Nach links wischen:</b> Die Antwort der KI ist falsch. Danach wählst du, was die richtige Antwort der KI gewesen wäre.</span></li>
    <li><i style="background:var(--k)">?</i><span><b>Unsicher:</b> Mittlerer Knopf.</span></li>
   </ul>
   <p class="small">Statt zu wischen kannst du auch die Knöpfe unten tippen. Mit dem Pfeil oben links machst du die letzte Bewertung rückgängig.</p>
@@ -158,9 +160,9 @@ textarea.in{min-height:76px;resize:vertical}
  </header>
  <div class="stack" id="stack"></div>
  <nav class="actions">
-  <button class="act no" id="bNo"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></i>Stimmt nicht</button>
+  <button class="act no" id="bNo"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></i>KI falsch</button>
   <button class="act mid" id="bMid"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.2-1.5 2.3"/><path d="M12 18h.01"/></svg></i>Unsicher</button>
-  <button class="act yes" id="bYes"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i>Stimmt</button>
+  <button class="act yes" id="bYes"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i>KI richtig</button>
  </nav>
 </section>
 
@@ -184,7 +186,7 @@ textarea.in{min-height:76px;resize:vertical}
 <!-- Bottom sheet -->
 <div class="shade" id="shade" hidden>
  <form class="sheet" id="sheet" autocomplete="off">
-  <h2 id="shTitle">Was wäre richtig?</h2>
+  <h2 id="shTitle">Was wäre die richtige Antwort der KI gewesen?</h2>
   <p class="small" id="shSub"></p>
   <div class="opts" id="opts"></div>
   <label class="f" for="cmt" style="margin-top:4px">Kommentar <span class="small">(optional)</span></label>
@@ -296,17 +298,18 @@ function ragHtml(t){
 function cardHtml(it, back){
   const sc = (n, v) => v == null ? '' : '<span class="chip">' + n + ' <b>' + v + '/2</b></span>';
   return '<article class="card' + (back ? ' back' : '') + '" data-id="' + esc(it.id) + '"' + (back ? ' aria-hidden="true"' : '') + '>' +
-    '<div class="ov yes">Stimmt</div><div class="ov no">Stimmt nicht</div><div class="ov mid">Unsicher</div>' +
+    '<div class="ov yes">KI richtig</div><div class="ov no">KI falsch</div><div class="ov mid">Unsicher</div>' +
     '<div class="scroll">' +
     '<p class="meta">Frage ' + esc(it.q) + ' von 13' + (it.qUnsure ? '<span class="warn">Zuordnung unsicher</span>' : '') + '</p>' +
     (it.question ? '<h2 class="q">' + esc(it.question) + '</h2>' : '<h2 class="q ph">Fragetext folgt</h2>') +
     (it.model ? '<details class="model"><summary>Musterlösung anzeigen</summary><p class="modeltxt">' + esc(it.model) + '</p></details>' : '') +
     '<div class="lbl">Antwort der Testperson</div>' +
     (it.answer ? '<blockquote class="ans">' + esc(it.answer) + '</blockquote>' : '<blockquote class="ans empty">Keine Antwort erfasst</blockquote>') +
-    '<div class="lbl">Urteil des RAG</div>' +
+    '<div class="lbl">Antwort der KI – bitte prüfen</div>' +
     '<div class="verdict ' + CLS[it.decision] + '"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' + ICO[it.decision] + '</svg></span>' + LBL[it.decision] + '</div>' +
+    '<p class="ask">' + (it.decision === 'KEINE' ? 'Die KI hat hier keine Entscheidung getroffen. Tippe einen Knopf und gib an, wie sie die Antwort der Testperson hätte bewerten sollen.' : 'Die KI sagt: Die Antwort der Testperson ist „' + LBL[it.decision] + '“. Ist diese Antwort der KI richtig?') + '</p>' +
     '<div class="chips">' + sc('Korrektheit', it.fk) + sc('Vollständigkeit', it.vs) + '</div>' +
-    '<details><summary>Begründung des RAG lesen</summary><div class="why">' + ragHtml(it.rag) + '</div></details>' +
+    '<details><summary>Begründung der KI lesen</summary><div class="why">' + ragHtml(it.rag) + '</div></details>' +
     '</div></article>';
 }
 function front(){ return $('stack').querySelector('.card:not(.back)'); }
@@ -389,8 +392,8 @@ function ask(it, dir){
   busy = true;
   const card = front(); card.classList.add('anim'); setPos(card, dir === 'left' ? -70 : 70);
   const none = it.decision === 'KEINE';
-  $('shTitle').textContent = none ? 'Wie würdest du die Antwort bewerten?' : 'Was wäre richtig?';
-  $('shSub').textContent = none ? 'Das RAG hat hier keine Entscheidung getroffen.' : 'Das RAG sagt: ' + LBL[it.decision] + '.';
+  $('shTitle').textContent = none ? 'Wie hätte die KI bewerten sollen?' : 'Was wäre die richtige Antwort der KI gewesen?';
+  $('shSub').textContent = none ? 'Die KI hat hier keine Entscheidung getroffen. Wähle, wie sie die Antwort der Testperson richtigerweise hätte bewerten sollen.' : 'Die KI hat „' + LBL[it.decision] + '“ geantwortet – das ist laut dir falsch. Wähle, was die KI richtigerweise hätte antworten sollen.';
   const opts = ['RICHTIG', 'TEILWEISE RICHTIG', 'FALSCH'].filter(o => o !== it.decision);
   $('opts').innerHTML = opts.map(o => '<button type="button" class="opt ' + CLS[o] + '" aria-pressed="false" data-v="' + o + '"><span class="dot"></span>' + LBL[o] + '</button>').join('');
   $('cmt').value = ''; $('shSave').disabled = true;
@@ -440,7 +443,7 @@ function summary(finished, autoSave){
   $('doneTitle').textContent = finished ? 'Geschafft, danke!' : 'Übersicht';
   $('doneTxt').textContent = n + ' von ' + S.order.length + ' Datenpunkten bewertet (Kürzel: ' + S.rater + ').';
   const pct = v => n ? Math.round(100 * v / n) + ' %' : '–';
-  $('stats').innerHTML = [['Stimmt', c('agree')], ['Stimmt nicht', c('disagree') + c('own')], ['Unsicher', c('unsure')]]
+  $('stats').innerHTML = [['KI richtig', c('agree')], ['KI falsch', c('disagree') + c('own')], ['Unsicher', c('unsure')]]
     .map(([l, v]) => '<div class="stat"><b>' + v + '</b><span>' + l + ' · ' + pct(v) + '</span></div>').join('');
   $('back').hidden = finished; $('copyBox').hidden = true;
   $('sendTxt').textContent = 'Bitte schick die Ergebnisdatei an die Studienleitung.';
