@@ -142,8 +142,8 @@ textarea.in{min-height:76px;resize:vertical}
 <section class="screen" id="start" hidden>
  <div class="panelwrap"><form class="panel" id="startForm" autocomplete="off">
   <h1>So funktioniert’s</h1>
-  <p>Du siehst jeweils eine Frage, die Antwort einer Testperson und darunter die <b>Antwort der KI</b>: Die KI hat bewertet, ob die Antwort der Testperson richtig, teilweise richtig oder falsch ist.</p>
-  <p><b>Deine Aufgabe:</b> Prüfe die Antwort der KI. Ist ihre Bewertung richtig oder falsch? Wenn sie falsch ist, gibst du an, was die richtige Antwort der KI gewesen wäre.</p>
+  <p>Du siehst jeweils eine Frage, die Antwort einer Testperson und darunter die <b>Einschätzung der KI</b>: Die KI hat bewertet, ob die Antwort der Testperson richtig, teilweise richtig oder falsch ist.</p>
+  <p><b>Deine Aufgabe:</b> Prüfe die Einschätzung der KI. Ist ihre Bewertung richtig oder falsch? Wenn sie falsch ist, gibst du an, was die richtige Antwort der KI gewesen wäre und kannst dies auch begründen.</p>
   <ul class="legend">
    <li><i style="background:var(--r)">→</i><span><b>Nach rechts wischen:</b> Die Antwort der KI ist richtig.</span></li>
    <li><i style="background:var(--f)">←</i><span><b>Nach links wischen:</b> Die Antwort der KI ist falsch. Danach wählst du, was die richtige Antwort der KI gewesen wäre.</span></li>
@@ -267,6 +267,15 @@ $('lockForm').addEventListener('submit', async e => {
 
 /* ---------- Start / Fortschritt ---------- */
 function hash(s){ let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; }
+// Reihenfolge: gleiche Fragen direkt nacheinander (Frage 1, 2, 3 …), die Antworten innerhalb einer Frage
+// je Kürzel zufällig gemischt (gleiches Kürzel → gleiche Reihenfolge, auch auf einem anderen Gerät).
+function makeOrder(rater){
+  const seed = hash(rater.toLowerCase()), groups = new Map();
+  for (const it of ITEMS){ const k = it.q ?? it.question ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it.id); }
+  const num = k => { const n = parseFloat(k); return isFinite(n) ? n : Infinity; };
+  const keys = [...groups.keys()].sort((a, b) => (num(a) - num(b)) || String(a).localeCompare(String(b), 'de', {numeric:true}));
+  return keys.flatMap((k, i) => shuffled(groups.get(k), (seed + (i + 1) * 7919) >>> 0));
+}
 function shuffled(ids, seed){
   let a = seed || 1; const rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const r = ids.slice(); for (let i = r.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r;
@@ -282,7 +291,8 @@ $('startForm').addEventListener('submit', e => {
   const r = $('rater').value.trim(); if (!r) return;
   S = store.get(keyOf(r));
   const ids = ITEMS.map(i => i.id);
-  if (!S || !Array.isArray(S.order)) S = {rater:r, order:shuffled(ids, hash(r.toLowerCase())), res:{}, hist:[]};
+  if (!S || !Array.isArray(S.order)) S = {rater:r, order:makeOrder(r), ov:2, res:{}, hist:[]};
+  if (S.ov !== 2){ S.order = makeOrder(S.rater); S.ov = 2; }   // bisherige Reihenfolge umstellen; schon Bewertetes bleibt bewertet
   // neue Datenpunkte (z. B. nach Rebuild) hinten anhängen, entfernte ignorieren
   for (const id of ids) if (!S.order.includes(id)) S.order.push(id);
   S.order = S.order.filter(id => BY[id]);
