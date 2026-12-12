@@ -192,7 +192,7 @@ textarea.in{min-height:76px;resize:vertical}
   <h2 id="shTitle">Was wäre die richtige Antwort der KI gewesen?</h2>
   <p class="small" id="shSub"></p>
   <div class="opts" id="opts"></div>
-  <p class="small keyhint">Tastatur: ↑ ↓ (oder 1 / 2) wählen · einfach lostippen für Kommentar, ↑ ↓ zurück · Enter speichern · Esc abbrechen</p>
+  <p class="small keyhint">Tastatur: ↑ ↓ (oder 1 / 2) wählen · einfach lostippen für Kommentar, ↑ ↓ zurück · Enter speichern, Shift+Enter neue Zeile · Esc abbrechen</p>
   <label class="f" for="cmt" style="margin-top:4px">Kommentar <span class="small">(optional)</span></label>
   <textarea class="in" id="cmt" maxlength="1000"></textarea>
   <div class="row"><button class="btn alt" type="button" id="shCancel">Abbrechen</button><button class="btn" type="submit" id="shSave" disabled>Speichern</button></div>
@@ -419,7 +419,9 @@ function sheetKey(e){   // Tastatur im Korrektur-Fenster
   const save = () => { e.preventDefault(); if (!$('shSave').disabled) $('sheet').requestSubmit(); };
   const os = [...$('opts').children], cur = os.findIndex(o => o.getAttribute('aria-pressed') === 'true');
   if (e.target.matches('textarea')){
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){   // Enter speichert, Shift+Enter = neue Zeile
+      save(); if ($('shSave').disabled) toast('Bitte zuerst oben eine Option wählen');
+    }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){ e.preventDefault(); os[Math.max(cur, 0)].focus(); }   // raus aus dem Kommentar
     return;
   }
