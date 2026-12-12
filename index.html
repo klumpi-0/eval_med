@@ -48,7 +48,7 @@ label.f{display:block;font-weight:600;margin:16px 0 6px}
 .ib:disabled{opacity:.35}
 .ib svg{width:22px;height:22px}
 .prog{flex:1}
-.prog b{font-size:15px}.prog span{color:var(--onm);font-size:13px;margin-left:6px}
+.prog b{font-size:15px}#syncTxt{color:var(--onm);font-size:13px}.prog span#progSub{color:var(--onm);font-size:13px;margin-left:6px}
 .bar{height:6px;border-radius:3px;background:#ffffff26;margin-top:5px;overflow:hidden}
 .bar>div{height:100%;background:var(--on);border-radius:3px;transition:width .3s}
 /* Kartenstapel */
@@ -158,7 +158,7 @@ textarea.in{min-height:76px;resize:vertical}
 <section class="screen" id="deck" hidden>
  <header class="top">
   <button class="ib" id="undo" aria-label="Letzte Bewertung rückgängig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-  <div class="prog"><b id="progTxt">0 / 0</b><span id="progSub"></span><div class="bar"><div id="progBar" style="width:0"></div></div></div>
+  <div class="prog"><b id="progTxt">0 / 0</b><span id="progSub"></span><span id="syncTxt"></span><div class="bar"><div id="progBar" style="width:0"></div></div></div>
   <button class="ib" id="menu" aria-label="Übersicht und Export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
  </header>
  <div class="stack" id="stack"></div>
@@ -280,10 +280,75 @@ $('startForm').addEventListener('submit', e => {
   for (const id of ids) if (!S.order.includes(id)) S.order.push(id);
   S.order = S.order.filter(id => BY[id]);
   S.hist = S.hist.filter(id => BY[id] && S.res[id]);
+  S.outbox = (S.outbox || []).filter(ev => BY[ev.id]);
+  if (syncOn() && !S.syncInit){ for (const id of S.order) if (S.res[id]) enqueue('set', id); S.syncInit = true; }   // frühere Bewertungen nachsenden
   store.set('rageval:last', r); save();
-  next();
+  next(); flush();
 });
 function save(){ if (!store.set(keyOf(S.rater), S)) toast('Speichern auf dem Gerät nicht möglich – bitte regelmäßig exportieren.'); }
+
+/* Ziel: Google Sheets über ein Apps-Script (siehe google-sheets/Code.gs und ANLEITUNG.md) */
+const SHEETS_URL = '';     // Web-App-URL aus Apps Script, endet auf /exec
+const SHEETS_TOKEN = '';   // derselbe Wert wie TOKEN in Code.gs
+const syncOn = () => !!SHEETS_URL;
+async function transport(batch){
+  const r = await fetch(SHEETS_URL, {method:'POST', body:JSON.stringify({token:SHEETS_TOKEN, events:batch})});   // text/plain: kein CORS-Preflight
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Server-Fehler');
+}
+/* ---------- Automatische Übertragung ---------- */
+// Jede Bewertung kommt in eine Warteschlange (S.outbox, auf dem Gerät gespeichert) und wird
+// gesendet, sobald Netz da ist. Nichts geht verloren, wenn die Verbindung kurz fehlt.
+let flushP = null, retryT = null, evN = 0;
+function rowOf(id){
+  const it = BY[id], x = S.res[id];
+  return {rater:S.rater, id, datei:it.file, index:it.idx, frage:it.q, frageUnsicher:it.qUnsure ? 1 : 0, fortschritt:it.prog, ragEntscheidung:it.decision,
+    urteil:x.rating, korrekteEntscheidung:x.correct, kommentar:x.comment || '', zeitpunkt:x.ts, dauer_s:x.sec};
+}
+function enqueue(aktion, id){
+  if (!syncOn()) return;
+  const ev = aktion === 'set' ? rowOf(id) : {rater:S.rater, id, zeitpunkt:new Date().toISOString()};
+  ev.aktion = aktion; ev.ev = Date.now().toString(36) + '-' + (evN++);
+  (S.outbox = S.outbox || []).push(ev);
+}
+function pending(){ return S && S.outbox ? S.outbox.length : 0; }
+function flush(){
+  if (!syncOn() || !S) return Promise.resolve();
+  if (flushP) return flushP;
+  flushP = (async () => {
+    const s = S;
+    while (s.outbox && s.outbox.length && navigator.onLine !== false){
+      const batch = s.outbox.slice(0, 25);
+      try { await transport(batch); }
+      catch(e){ s.syncErr = String(e && e.message || e); break; }
+      const sent = new Set(batch.map(e => e.ev));
+      const cur = S && S.rater.toLowerCase() === s.rater.toLowerCase() ? S : store.get(keyOf(s.rater));
+      if (cur && cur.outbox){ cur.outbox = cur.outbox.filter(e => !sent.has(e.ev)); store.set(keyOf(cur.rater), cur); }
+      if (cur !== s && s.outbox) s.outbox = s.outbox.filter(e => !sent.has(e.ev));
+      s.syncErr = '';
+    }
+  })().finally(() => {
+    flushP = null; updSync();
+    clearTimeout(retryT); if (pending()) retryT = setTimeout(flush, 20000);   // später erneut versuchen
+  });
+  updSync();
+  return flushP;
+}
+function updSync(){
+  const el = $('syncTxt'); if (!el) return;
+  if (!syncOn() || !S){ el.textContent = ''; return; }
+  const n = pending();
+  el.textContent = n ? (flushP ? ' · überträgt …' : ' · ' + n + ' noch nicht übertragen') : ' · ✓ übertragen';
+  if (!$('done').hidden) sendInfo();
+}
+function sendInfo(){
+  const n = pending();
+  if (!syncOn()) $('sendTxt').textContent = 'Bitte schick die Ergebnisdatei an die Studienleitung.';
+  else if (!n) $('sendTxt').textContent = 'Alle Bewertungen wurden automatisch an die Studienleitung übertragen. Du musst nichts weiter schicken. Die Knöpfe unten sind nur zur Sicherheit da.';
+  else $('sendTxt').textContent = n + (n === 1 ? ' Bewertung konnte' : ' Bewertungen konnten') + ' noch nicht übertragen werden (keine Verbindung?). Die Seite versucht es weiter, solange sie offen ist. Zur Sicherheit: Ergebnisdatei speichern und an die Studienleitung schicken.';
+}
+addEventListener('online', () => flush());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
 const nextId = () => S.order.find(id => !S.res[id]);
 function next(justRated){
   const id = nextId();
@@ -379,7 +444,7 @@ const curItem = () => BY[front().dataset.id];
 function commit(it, rec){
   rec.ts = new Date().toISOString();
   rec.sec = Math.round((performance.now() - shownAt) / 100) / 10;
-  S.res[it.id] = rec; S.hist.push(it.id); save();
+  S.res[it.id] = rec; S.hist.push(it.id); enqueue('set', it.id); save(); flush();
 }
 function agree(){
   if (busy) return; const it = curItem();
@@ -453,7 +518,7 @@ $('bNo').addEventListener('click', disagree);
 $('bMid').addEventListener('click', unsure);
 $('undo').addEventListener('click', () => {
   if (busy || !S.hist.length) return;
-  const id = S.hist.pop(); delete S.res[id];
+  const id = S.hist.pop(); delete S.res[id]; enqueue('undo', id); flush();
   S.order = [id, ...S.order.filter(x => x !== id)];   // zurückgeholte Karte zuerst zeigen
   save(); render(); toast('Rückgängig gemacht');
 });
@@ -477,20 +542,18 @@ function summary(finished, autoSave){
   $('stats').innerHTML = [['KI richtig', c('agree')], ['KI falsch', c('disagree') + c('own')], ['Unsicher', c('unsure')]]
     .map(([l, v]) => '<div class="stat"><b>' + v + '</b><span>' + l + ' · ' + pct(v) + '</span></div>').join('');
   $('back').hidden = finished; $('copyBox').hidden = true;
-  $('sendTxt').textContent = 'Bitte schick die Ergebnisdatei an die Studienleitung.';
+  sendInfo();
   show('done');
-  if (autoSave){   // direkt nach der letzten Karte: Datei ohne weiteren Klick speichern
-    download(asJson(), fname('json'), 'application/json');
-    $('sendTxt').textContent = 'Die Ergebnisdatei „' + fname('json') + '“ wurde in deinen Downloads gespeichert. Bitte schick sie an die Studienleitung. Falls kein Download kam, tippe auf „JSON speichern“.';
+  if (autoSave){   // direkt nach der letzten Karte: Datei nur dann speichern, wenn die Übertragung nicht klappt
+    const fallback = () => {
+      download(asJson(), fname('json'), 'application/json');
+      $('sendTxt').textContent = 'Die Ergebnisdatei „' + fname('json') + '“ wurde in deinen Downloads gespeichert. Bitte schick sie an die Studienleitung. Falls kein Download kam, tippe auf „JSON speichern“.';
+    };
+    if (!syncOn()) fallback();
+    else { $('sendTxt').textContent = 'Übertrage deine Bewertungen …'; flush().then(() => pending() ? fallback() : sendInfo()); }
   }
 }
-function rows(){
-  return S.order.filter(id => S.res[id]).map(id => {
-    const it = BY[id], x = S.res[id];
-    return {rater:S.rater, id, datei:it.file, index:it.idx, frage:it.q, frageUnsicher:it.qUnsure ? 1 : 0, fortschritt:it.prog, ragEntscheidung:it.decision,
-      urteil:x.rating, korrekteEntscheidung:x.correct, kommentar:x.comment || '', zeitpunkt:x.ts, dauer_s:x.sec};
-  });
-}
+function rows(){ return S.order.filter(id => S.res[id]).map(rowOf); }
 function fname(ext){ return 'nachevaluierung_' + S.rater.replace(/[^\w-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10) + '.' + ext; }
 const asJson = () => JSON.stringify({rater:S.rater, exportiert:new Date().toISOString(), anzahl:Object.keys(S.res).length, gesamt:S.order.length, ergebnisse:rows()}, null, 2);
 function asCsv(){
@@ -521,7 +584,7 @@ $('eCopy').addEventListener('click', async () => {
   catch(e){ const b = $('copyBox'); b.hidden = false; b.value = t; b.focus(); b.select(); toast('Bitte markierten Text kopieren'); }
 });
 $('back').addEventListener('click', next);
-$('switch').addEventListener('click', () => { S = null; updResume(); show('start'); });
+$('switch').addEventListener('click', () => { S = null; updSync(); updResume(); show('start'); });
 
 if (!ENC) $('pwErr').textContent = 'Keine Daten gefunden. Bitte index.html mit build.js erzeugen.';
 }
