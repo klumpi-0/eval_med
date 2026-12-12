@@ -192,7 +192,7 @@ textarea.in{min-height:76px;resize:vertical}
   <h2 id="shTitle">Was wäre die richtige Antwort der KI gewesen?</h2>
   <p class="small" id="shSub"></p>
   <div class="opts" id="opts"></div>
-  <p class="small keyhint">Tastatur: ↑ ↓ (oder 1 / 2) wählen · Enter speichern · Esc abbrechen</p>
+  <p class="small keyhint">Tastatur: ↑ ↓ (oder 1 / 2) wählen · einfach lostippen für Kommentar, ↑ ↓ zurück · Enter speichern · Esc abbrechen</p>
   <label class="f" for="cmt" style="margin-top:4px">Kommentar <span class="small">(optional)</span></label>
   <textarea class="in" id="cmt" maxlength="1000"></textarea>
   <div class="row"><button class="btn alt" type="button" id="shCancel">Abbrechen</button><button class="btn" type="submit" id="shSave" disabled>Speichern</button></div>
@@ -417,12 +417,23 @@ $('opts').addEventListener('click', e => { const b = e.target.closest('.opt'); i
 function sheetKey(e){   // Tastatur im Korrektur-Fenster
   if (e.key === 'Escape'){ if (sheetCb) sheetCb(null); return; }
   const save = () => { e.preventDefault(); if (!$('shSave').disabled) $('sheet').requestSubmit(); };
-  if (e.target.matches('textarea')){ if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); return; }
   const os = [...$('opts').children], cur = os.findIndex(o => o.getAttribute('aria-pressed') === 'true');
+  if (e.target.matches('textarea')){
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){ e.preventDefault(); os[Math.max(cur, 0)].focus(); }   // raus aus dem Kommentar
+    return;
+  }
+  const digit = /^[1-9]$/.test(e.key) && +e.key <= os.length;
+  if (e.key.length === 1 && e.key !== ' ' && !digit && !e.ctrlKey && !e.metaKey && !e.altKey){   // Tippen springt ins Kommentarfeld
+    e.preventDefault();
+    const t = $('cmt'); t.focus();
+    if (t.value.length < t.maxLength){ t.setSelectionRange(t.value.length, t.value.length); t.setRangeText(e.key, t.value.length, t.value.length, 'end'); }
+    return;
+  }
   let i = -1;
   if (e.key === 'ArrowDown' || e.key === 'ArrowRight') i = cur < 0 ? 0 : (cur + 1) % os.length;
   else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') i = cur < 0 ? os.length - 1 : (cur - 1 + os.length) % os.length;
-  else if (/^[1-9]$/.test(e.key) && +e.key <= os.length) i = +e.key - 1;
+  else if (digit) i = +e.key - 1;
   else if (e.key === 'Enter'){ if (e.target.id !== 'shCancel') save(); return; }
   if (i < 0) return;
   e.preventDefault(); if (e.repeat) return;
