@@ -26,18 +26,38 @@ zuschicken. Der Datei-Export bleibt als Reserve.
    ```
    (Oder URL und Token an Claude geben, dann wird das eingetragen.)
 
+## Update auf eine neue Version von `Code.gs` (URL bleibt gleich)
+
+1. In der Tabelle **Erweiterungen → Apps Script** öffnen.
+2. Vorher den bisherigen Wert aus `const TOKEN = '…'` kopieren.
+3. Den ganzen Code durch den neuen Inhalt von `google-sheets/Code.gs` ersetzen und in `const TOKEN = '…'`
+   wieder den **bisherigen** Wert eintragen. Speichern.
+4. **Bereitstellen → Bereitstellungen verwalten** → Stift-Symbol (Bearbeiten) → *Version:* **Neue Version**
+   → **Bereitstellen**. Nicht „Neue Bereitstellung“ wählen, sonst ändert sich die URL.
+5. Test: die `/exec`-URL im Browser öffnen. Es sollte `… läuft (Version 2)` erscheinen.
+
 ## Was in der Tabelle landet
 
-- **Ergebnisse:** eine Zeile pro Kürzel und Datenpunkt, immer der aktuelle Stand. Eine geänderte Bewertung
-  überschreibt die Zeile, „Rückgängig“ löscht sie.
-- **Protokoll:** jedes empfangene Ereignis mit Zeitstempel, nichts wird gelöscht.
+- **Übersicht:** wird automatisch angelegt, sobald die erste Bewertung ankommt, und rechnet sich selbst aus:
+  - Anzahl Bewertungen, Expertinnen/Experten, verschiedene Antworten
+  - Verteilung richtig / teilweise richtig / falsch
+  - Übereinstimmung der Experten mit der KI (Anteil gleicher Urteile) und eine Kreuztabelle Experten × KI
+  - je Kürzel und je Frage die Verteilung der Bewertungen
 
-Fragetexte und Antworten der Testpersonen werden **nicht** übertragen, nur IDs, Urteile und Kommentare.
+  Wird das Blatt gelöscht oder verstellt: in Apps Script oben die Funktion `uebersichtNeuAnlegen` wählen
+  und **Ausführen**.
+- **Bewertungen:** eine Zeile pro Kürzel und Antwort, immer der aktuelle Stand. Spalten u. a. `bewertung`
+  (RICHTIG / TEILWEISE RICHTIG / FALSCH), `begruendung`, `kiEntscheidung` (Urteil der KI, das die Experten
+  nicht sehen) und `gleichWieKI` (ja/nein). Eine geänderte Bewertung überschreibt die Zeile, „Rückgängig“ löscht sie.
+- **Protokoll:** jedes empfangene Ereignis mit Zeitstempel, nichts wird gelöscht.
+- **Ergebnisse:** nur aus der ersten Version der Seite (Experten prüften das Urteil der KI). Bleibt stehen.
+
+Fragetexte und Antworten der Testpersonen werden **nicht** übertragen, nur IDs, Bewertungen und Begründungen.
 
 ## Gut zu wissen
 
-- Wer schon vorher lokal bewertet hat, dessen Bewertungen werden beim nächsten Öffnen automatisch nachgesendet.
-- Wird `Code.gs` später geändert: **Bereitstellen → Bereitstellungen verwalten → Bearbeiten →
-  Version: Neue Version**. So bleibt die URL gleich.
+- Läuft noch das alte Script, gehen neue Bewertungen nicht verloren: Sie stehen vollständig (als JSON) im
+  Blatt „Protokoll“. Nach dem Update kommen neue Bewertungen ins Blatt „Bewertungen“.
+- Wird `Code.gs` später geändert: siehe „Update“ oben. So bleibt die URL gleich.
 - Der Token steht im Klartext in der (öffentlich erreichbaren) Seite. Er hält Zufallstreffer ab, ist aber
   kein echter Schutz. Im Zweifel im Protokoll-Blatt nachsehen.
