@@ -8,7 +8,7 @@
  *                  je Kürzel, je Frage). Wird angelegt, sobald die erste Bewertung ankommt.
  * - „Bewertungen“: genau eine Zeile pro Kürzel + Antwort (aktueller Stand; eine geänderte Bewertung
  *                  überschreibt die Zeile, „Rückgängig“ löscht sie).
- * - „Protokoll“:   jedes empfangene Ereignis, nichts wird gelöscht.
+ * - „Protokoll“:   jedes empfangene Ereignis in einzelnen Spalten, nichts wird gelöscht.
  * - „Ergebnisse“:  nur aus der ersten Version (Experten prüften das KI-Urteil); bleibt unverändert stehen.
  */
 
@@ -24,6 +24,10 @@ const ALT_SPALTEN = ['schluessel', 'rater', 'id', 'datei', 'index', 'frage', 'fr
   'ragEntscheidung', 'urteil', 'korrekteEntscheidung', 'kommentar', 'zeitpunkt', 'dauer_s', 'empfangen'];
 const URTEILE = ['RICHTIG', 'TEILWEISE RICHTIG', 'FALSCH'];
 
+// Blatt „Protokoll“: jedes Ereignis in einzelnen Spalten; „rohdaten“ enthält es zusätzlich vollständig.
+const PROTOKOLL = ['empfangen', 'aktion', 'kuerzel', 'id', 'frage', 'bewertung', 'begruendung', 'kiEntscheidung',
+  'datei', 'index', 'frageUnsicher', 'fortschritt', 'zeitpunkt', 'dauer_s', 'rohdaten'];
+
 function doPost(e) {
   let data;
   try { data = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'kein JSON' }); }
@@ -34,39 +38,89 @@ function doPost(e) {
   lock.waitLock(25000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const log = blatt(ss, 'Protokoll', ['empfangen', 'aktion', 'kuerzel', 'id', 'daten']);
-    const now = new Date();
-    let neu = null, alt = null;
-
+    const log = protokoll(ss);
+    const now = new Date(), ctx = {};
     for (const ev of events) {
       if (!ev || !ev.id || !ev.rater) continue;
-      const key = String(ev.rater).trim().toLowerCase() + '|' + ev.id;
-      log.appendRow([now, ev.aktion, txt(ev.rater), txt(ev.id), txt(JSON.stringify(ev))]);
-
-      if (ev.aktion === 'bewertung' || ev.aktion === 'zurueck') {
-        neu = neu || tabelle(ss, 'Bewertungen', SPALTEN);
-        if (ev.aktion === 'bewertung') {
-          const v = { ...ev, kuerzel: ev.rater, schluessel: key, empfangen: now,
-            gleichWieKI: URTEILE.includes(ev.kiEntscheidung) ? (ev.bewertung === ev.kiEntscheidung ? 'ja' : 'nein') : '' };
-          setzen(neu, key, SPALTEN.map(c => c === 'empfangen' ? now : txt(v[c])));
-        } else {
-          loeschen(neu, key);
-        }
-      } else if (ev.aktion === 'set' || ev.aktion === 'undo') {   // erste Version
-        alt = alt || tabelle(ss, 'Ergebnisse', ALT_SPALTEN);
-        if (ev.aktion === 'set') setzen(alt, key, ALT_SPALTEN.map(c => c === 'schluessel' ? key : c === 'empfangen' ? now : txt(ev[c])));
-        else loeschen(alt, key);
-      }
+      log.appendRow(protokollZeile(now, ev));
+      verarbeiten(ss, ev, now, ctx);
     }
-    if (neu && !ss.getSheetByName('Übersicht')) uebersichtAnlegen(ss);
+    uebersichtFallsNoetig(ss);
     return out({ ok: true, n: events.length });
   } finally {
     lock.releaseLock();
   }
 }
 
-// Aufruf der URL im Browser zeigt, ob der Empfänger läuft.
-function doGet() { return out({ ok: true, info: 'Empfänger für die Nachevaluierung läuft (Version 2)' }); }
+// Aufruf der URL im Browser zeigt, ob der Empfänger läuft, und bringt die Tabelle auf den neuesten Stand
+// (Protokoll in Spalten, fehlende Blätter „Bewertungen“ und „Übersicht“ aus dem Protokoll nachtragen).
+function doGet() {
+  einrichten();
+  return out({ ok: true, info: 'Empfänger für die Nachevaluierung läuft (Version 3)' });
+}
+function einrichten() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    protokoll(ss);
+    uebersichtFallsNoetig(ss);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Ein Ereignis in „Bewertungen“ (bzw. bei der ersten Version in „Ergebnisse“) eintragen.
+function verarbeiten(ss, ev, empfangen, ctx) {
+  const key = String(ev.rater).trim().toLowerCase() + '|' + ev.id;
+  if (ev.aktion === 'bewertung' || ev.aktion === 'zurueck') {
+    ctx.neu = ctx.neu || tabelle(ss, 'Bewertungen', SPALTEN);
+    if (ev.aktion === 'bewertung') {
+      const v = { ...ev, kuerzel: ev.rater, schluessel: key,
+        gleichWieKI: URTEILE.includes(ev.kiEntscheidung) ? (ev.bewertung === ev.kiEntscheidung ? 'ja' : 'nein') : '' };
+      setzen(ctx.neu, key, SPALTEN.map(c => c === 'empfangen' ? empfangen : txt(v[c])));
+    } else {
+      loeschen(ctx.neu, key);
+    }
+  } else if (ev.aktion === 'set' || ev.aktion === 'undo') {   // erste Version
+    ctx.alt = ctx.alt || tabelle(ss, 'Ergebnisse', ALT_SPALTEN);
+    if (ev.aktion === 'set') setzen(ctx.alt, key, ALT_SPALTEN.map(c => c === 'schluessel' ? key : c === 'empfangen' ? empfangen : txt(ev[c])));
+    else loeschen(ctx.alt, key);
+  }
+}
+
+function protokollZeile(empfangen, ev) {
+  return PROTOKOLL.map(c => c === 'empfangen' ? empfangen : c === 'kuerzel' ? txt(ev.rater)
+    : c === 'rohdaten' ? txt(JSON.stringify(ev)) : txt(ev[c]));
+}
+
+// Liefert das Blatt „Protokoll“ im aktuellen Format. Ein Protokoll im alten Format (alles als JSON in
+// einer Spalte „daten“) wird umbenannt in „Protokoll (altes Format)“, in Spalten übertragen und
+// nachgespielt, damit „Bewertungen“ vollständig ist. Es geht nichts verloren.
+function protokoll(ss) {
+  const s = ss.getSheetByName('Protokoll');
+  if (!s) return blatt(ss, 'Protokoll', PROTOKOLL);
+  const kopf = s.getRange(1, 1, 1, Math.max(1, s.getLastColumn())).getValues()[0].map(String);
+  if (kopf.join('|') === PROTOKOLL.join('|')) return s;
+  const iDaten = kopf.indexOf('daten'), iZeit = kopf.indexOf('empfangen');
+  const alt = s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, s.getLastColumn()).getValues() : [];
+  s.setName('Protokoll (altes Format)');
+  const neu = blatt(ss, 'Protokoll', PROTOKOLL);
+  const zeilen = [], ctx = {};
+  for (const r of alt) {
+    let ev;
+    try { ev = JSON.parse(String(r[iDaten]).replace(/^'/, '')); } catch (err) { continue; }
+    if (!ev || !ev.id || !ev.rater) continue;
+    const zeit = iZeit >= 0 ? r[iZeit] : '';
+    zeilen.push(protokollZeile(zeit, ev));
+    verarbeiten(ss, ev, zeit, ctx);
+  }
+  if (zeilen.length) neu.getRange(2, 1, zeilen.length, PROTOKOLL.length).setValues(zeilen);
+  return neu;
+}
+function uebersichtFallsNoetig(ss) {
+  if (ss.getSheetByName('Bewertungen') && !ss.getSheetByName('Übersicht')) uebersichtAnlegen(ss);
+}
 
 /* ---------- Übersicht ---------- */
 // Kann auch von Hand ausgeführt werden (oben Funktion „uebersichtNeuAnlegen“ wählen → Ausführen),

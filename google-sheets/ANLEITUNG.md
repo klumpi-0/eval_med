@@ -34,7 +34,8 @@ zuschicken. Der Datei-Export bleibt als Reserve.
    wieder den **bisherigen** Wert eintragen. Speichern.
 4. **Bereitstellen → Bereitstellungen verwalten** → Stift-Symbol (Bearbeiten) → *Version:* **Neue Version**
    → **Bereitstellen**. Nicht „Neue Bereitstellung“ wählen, sonst ändert sich die URL.
-5. Test: die `/exec`-URL im Browser öffnen. Es sollte `… läuft (Version 2)` erscheinen.
+5. Test: die `/exec`-URL im Browser öffnen. Es sollte `… läuft (Version 3)` erscheinen. Dieser Aufruf bringt die
+   Tabelle auch gleich auf den neuesten Stand (Protokoll in Spalten, fehlende Blätter werden aus dem Protokoll nachgetragen).
 
 ## Was in der Tabelle landet
 
@@ -49,15 +50,18 @@ zuschicken. Der Datei-Export bleibt als Reserve.
 - **Bewertungen:** eine Zeile pro Kürzel und Antwort, immer der aktuelle Stand. Spalten u. a. `bewertung`
   (RICHTIG / TEILWEISE RICHTIG / FALSCH), `begruendung`, `kiEntscheidung` (Urteil der KI, das die Experten
   nicht sehen) und `gleichWieKI` (ja/nein). Eine geänderte Bewertung überschreibt die Zeile, „Rückgängig“ löscht sie.
-- **Protokoll:** jedes empfangene Ereignis mit Zeitstempel, nichts wird gelöscht.
+- **Protokoll:** jedes empfangene Ereignis mit Zeitstempel in einzelnen Spalten, nichts wird gelöscht. Die letzte
+  Spalte `rohdaten` enthält das Ereignis zusätzlich vollständig und kann ignoriert werden. Ein Protokoll im alten
+  Format (alles in einer Spalte „daten“) wird automatisch umgestellt; das Original bleibt als
+  „Protokoll (altes Format)“ stehen und kann danach gelöscht werden.
 - **Ergebnisse:** nur aus der ersten Version der Seite (Experten prüften das Urteil der KI). Bleibt stehen.
 
 Fragetexte und Antworten der Testpersonen werden **nicht** übertragen, nur IDs, Bewertungen und Begründungen.
 
 ## Gut zu wissen
 
-- Läuft noch das alte Script, gehen neue Bewertungen nicht verloren: Sie stehen vollständig (als JSON) im
-  Blatt „Protokoll“. Nach dem Update kommen neue Bewertungen ins Blatt „Bewertungen“.
+- Läuft noch ein altes Script, gehen neue Bewertungen nicht verloren: Sie stehen vollständig im Blatt
+  „Protokoll“. Nach dem Update werden sie beim ersten Aufruf automatisch in „Bewertungen“ nachgetragen.
 - Wird `Code.gs` später geändert: siehe „Update“ oben. So bleibt die URL gleich.
 - Der Token steht im Klartext in der (öffentlich erreichbaren) Seite. Er hält Zufallstreffer ab, ist aber
   kein echter Schutz. Im Zweifel im Protokoll-Blatt nachsehen.
